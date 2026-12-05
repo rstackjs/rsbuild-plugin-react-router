@@ -107,27 +107,27 @@ describe('build output transforms', () => {
         id === 'admin' ? { ...manifest, version: 'admin-routes' } : undefined,
     });
 
-    const transform = async (filename: string) => {
-      const path = directory + filename;
-      const registration = harness.transforms.find(
+    const findTransform = (path: string) =>
+      harness.transforms.find(
         ({ descriptor }) =>
           descriptor.test instanceof RegExp && descriptor.test.test(path)
       );
-      expect(registration).toBeDefined();
+    expect(findTransform(directory + 'server-manifest.json')).toBeUndefined();
+
+    for (const [file, expected] of Object.entries({
+      'server-manifest.js': expect.stringContaining('all-routes'),
+      'server-manifest-admin.js': expect.stringContaining('admin-routes'),
+      'server-build-admin.js': 'original',
+    })) {
+      const path = directory + file;
       const addDependency = rstest.fn();
       const args = Object.assign(createTransformArgs(path, '?test', 'original'), {
         environment: { name: 'node' },
         addDependency,
       });
-      const result = await registration!.handler(args);
+      expect(await findTransform(path)?.handler(args)).toEqual({ code: expected });
       expect(addDependency).toHaveBeenCalledWith(options.serverManifestStampPath);
-      return result;
-    };
-
-    expect(await transform('server-manifest-admin.js')).toEqual({
-      code: expect.stringContaining('admin-routes'),
-    });
-    expect(await transform('server-build-admin.js')).toEqual({ code: 'original' });
+    }
   });
 
   it('uses one transform for explicit and queryless route modules', async () => {
