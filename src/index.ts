@@ -104,12 +104,8 @@ import { registerDevServerSourceMaps } from './dev-source-maps.js';
 export type { Config as ReactRouterRsbuildConfig } from './react-router-config.js';
 export { loadReactRouterServerBuild } from './dev-generation.js';
 export { resolveReactRouterServerBuild };
-export type {
-  LoadServerManifest,
-  PluginOptions,
-  ReactRouterRSCPluginOptions,
-  ServerAssetManifest,
-} from './types.js';
+export type { PluginOptions, ReactRouterRSCPluginOptions } from './types.js';
+export type { LoadServerManifest, ServerAssetManifest } from './types.js';
 
 const MIN_PARALLEL_ENVIRONMENT_BUILD_SPARE_CORES = 4;
 
