@@ -132,6 +132,45 @@ consumes), makes browser route-module entries async so their exports resolve
 through the async startup, and keeps server code splitting async-only so the
 `@module-federation/node` chunk loader can satisfy the server build's startup.
 
+#### Independent production builds
+
+By default, the server embeds the browser asset manifest. To build the
+`node` and `web` environments in either order, set `serverManifest` on both
+builds. This option supports classic SSR with one server build. Development
+ignores it. Production rejects SPA mode, prerendering, `serverBundles`, RSC
+and federation.
+
+```ts
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+pluginReactRouter({
+  serverManifest: {
+    module: './load-assets.ts',
+    emit: (assets, { buildDirectory }) =>
+      writeFile(join(buildDirectory, 'assets.json'), JSON.stringify(assets)),
+  },
+});
+```
+
+After the web compilation succeeds, `emit` receives a copy of the final
+`ServerAssetManifest`, including SRI when enabled. Its second argument
+contains `buildDirectory` and the web `compilation`. If `emit` rejects, the
+build fails and the plugin leaves the previous manifest stamp untouched.
+
+`module` names a file relative to the project root or by absolute path.
+The Node compiler bundles this file. Its default export must satisfy
+`LoadServerManifest`. When the server starts, the loader receives
+`{ routes, publicPath }` and returns `ServerBuild['assets']` synchronously.
+Read the installed data then. A static JSON import would require the
+browser output at compile time. See the [SSR example](tests/server-manifest.integration.test.ts).
+
+Install the manifest and both build outputs together, including any server
+assets moved to `client/`. Check the release identity during installation.
+The loader should validate the schema, public path, routes and loader/action
+flags. An older manifest can match those checks, and failed builds can leave
+old files on disk.
+
 ### React Router Config
 
 Put React Router framework settings in `react-router.config.*`:

@@ -753,6 +753,9 @@ describe('pluginReactRouter', () => {
       expect(rootDeclarations).toContain(
         "export type { PluginOptions, ReactRouterRSCPluginOptions } from './types.js';"
       );
+      expect(rootDeclarations).toContain(
+        "export type { LoadServerManifest, ServerAssetManifest } from './types.js';"
+      );
     } finally {
       fs.rmSync(outDir, { force: true, recursive: true });
     }

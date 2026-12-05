@@ -22,6 +22,7 @@ interface ServerBuildOptions {
   prerender?: string[];
   publicPath?: string;
   serverManifestId?: string;
+  serverManifestModule?: string;
   routeDiscovery:
     | {
         mode: 'lazy';
@@ -45,8 +46,11 @@ export function generateServerBuild(
 ): string {
   const manifestId =
     options.serverManifestId ?? 'virtual/react-router/server-manifest';
+  const assetsImport = options.serverManifestModule
+    ? `import loadAssets from ${JSON.stringify(options.serverManifestModule)};`
+    : `export { default as assets } from ${JSON.stringify(manifestId)};`;
   const routeEntries = Object.entries(routes);
-  return `
+  const build = `
     import * as entryServer from ${JSON.stringify(options.entryServerPath)};
     ${routeEntries
       .map(([, route], index) => {
@@ -59,7 +63,7 @@ export function generateServerBuild(
       })
       .join('\n')}
         
-    export { default as assets } from ${JSON.stringify(manifestId)};
+    ${assetsImport}
     export const assetsBuildDirectory = ${JSON.stringify(
       options.assetsBuildDirectory
     )};
@@ -86,6 +90,9 @@ export function generateServerBuild(
       })
       .join('\n    ')}
   `;
+  return options.serverManifestModule
+    ? `${build}export const assets = loadAssets({ routes, publicPath });`
+    : build;
 }
 
 export function resolveReactRouterServerBuild(

@@ -207,6 +207,10 @@ export const registerBuildOutputTransforms = ({
         'manifest:transform',
         args.resource,
         async () => {
+          // Rspack tracks the imported loader directly.
+          if (isBuild && pluginOptions.serverManifest) {
+            return { code: args.code };
+          }
           // Cache identity for a module whose source never changes (#136);
           // see `serverManifestStampPath` in index.ts.
           if (existsSync(serverManifestStampPath)) {

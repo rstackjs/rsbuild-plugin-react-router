@@ -105,6 +105,7 @@ export type { Config as ReactRouterRsbuildConfig } from './react-router-config.j
 export { loadReactRouterServerBuild } from './dev-generation.js';
 export { resolveReactRouterServerBuild };
 export type { PluginOptions, ReactRouterRSCPluginOptions } from './types.js';
+export type { LoadServerManifest, ServerAssetManifest } from './types.js';
 
 const MIN_PARALLEL_ENVIRONMENT_BUILD_SPARE_CORES = 4;
 
@@ -310,6 +311,22 @@ export const pluginReactRouter = (
       subResourceIntegrity,
       buildEnd,
     } = resolvedConfig;
+    const isBuild = api.context.action === 'build';
+    const isPrerenderEnabled =
+      prerenderConfig !== undefined && prerenderConfig !== false;
+    const serverManifest = isBuild ? pluginOptions.serverManifest : undefined;
+    if (
+      serverManifest &&
+      (!ssr ||
+        isPrerenderEnabled ||
+        serverBundles ||
+        isRscMode ||
+        pluginOptions.federation)
+    ) {
+      throw new Error(
+        `[${PLUGIN_NAME}] serverManifest requires classic SSR without prerender, serverBundles, RSC or federation.`
+      );
+    }
     const appDirectory = resolve(rootDirectory, configuredAppDirectory);
     const buildDirectory = resolve(rootDirectory, configuredBuildDirectory);
 
@@ -503,7 +520,6 @@ export const pluginReactRouter = (
     }
     const buildEndReactRouterConfig = resolvedConfigWithRoutes;
 
-    const isBuild = api.context.action === 'build';
     if (!isBuild) {
       api.onAfterEnvironmentCompile(({ environment, stats }) => {
         if (environment.name === 'node' && stats && !stats.hasErrors()) {
@@ -514,8 +530,6 @@ export const pluginReactRouter = (
     const shouldDependOnWebCompiler = !shouldParallelizeEnvironmentBuilds({
       isBuild,
     });
-    const isPrerenderEnabled =
-      prerenderConfig !== undefined && prerenderConfig !== false;
     const isSpaMode = !ssr && !isPrerenderEnabled;
     const routeCount = Object.keys(routes).length;
     const routeChunkCache: RouteChunkCache = new Map();
@@ -679,6 +693,9 @@ export const pluginReactRouter = (
       : createReactRouterModePlan({
           ...commonModeOptions,
           isRscMode: false,
+          serverManifestModule: serverManifest
+            ? resolve(rootDirectory, serverManifest.module)
+            : undefined,
           assetsBuildDirectory,
           defaultEntryName: devServerBuildEntryName,
           entryServerPath: finalEntryServerPath,
@@ -806,6 +823,10 @@ export const pluginReactRouter = (
     const manifestState = createReactRouterManifestState({
       api,
       isBuild,
+      emit:
+        serverManifest &&
+        ((assets, compilation) =>
+          serverManifest.emit(assets, { buildDirectory, compilation })),
       onPublish: (compilation, snapshot) => {
         writeServerManifestStamp(snapshot);
         devBackgroundResources.setManifest(snapshot.browser);
@@ -825,6 +846,7 @@ export const pluginReactRouter = (
     api.onBeforeCreateCompiler(() => {
       if (
         !isBuild ||
+        serverManifest ||
         modePlan.kind !== 'classic' ||
         api.getNormalizedConfig().environments.web
       )
@@ -866,7 +888,7 @@ export const pluginReactRouter = (
       if (persistedSnapshotError) throw persistedSnapshotError;
       return manifestState.read() ?? persistedSnapshot;
     };
-    if (isBuild && modePlan.kind === 'classic') {
+    if (isBuild && modePlan.kind === 'classic' && !serverManifest) {
       registerNodeOnlyManifestValidation({
         api,
         routeByFilePath,

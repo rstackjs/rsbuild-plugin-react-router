@@ -1,4 +1,6 @@
 import type { RsbuildConfig, Rspack } from '@rsbuild/core';
+import type { ServerBuild } from 'react-router';
+import type { ReactRouterManifestForDev } from './manifest.js';
 
 export type Route = {
   id: string;
@@ -10,7 +12,24 @@ export type Route = {
   children?: Route[];
 };
 
+export type ServerAssetManifest = Omit<ReactRouterManifestForDev, 'hmr'>;
+
+export type LoadServerManifest = (
+  build: Pick<ServerBuild, 'routes' | 'publicPath'>
+) => ServerBuild['assets'];
+
 export type PluginOptions = {
+  /** Load assets at server startup for independent classic SSR production builds. */
+  serverManifest?: {
+    /** Absolute or project-relative file that default-exports LoadServerManifest. */
+    module: string;
+    /** Emit the finalized asset manifest, including SRI when enabled. */
+    emit: (
+      manifest: ServerAssetManifest,
+      context: { buildDirectory: string; compilation: Rspack.Compilation }
+    ) => void | Promise<void>;
+  };
+
   /**
    * Generate React Router route types during development and builds.
    * Set to false when type generation is managed separately.
@@ -98,7 +117,10 @@ export type PluginOptions = {
   onRouteTopologyChange?: () => void | Promise<void>;
 };
 
-export type ReactRouterRSCPluginOptions = Omit<PluginOptions, 'rsc'> & {
+export type ReactRouterRSCPluginOptions = Omit<
+  PluginOptions,
+  'rsc' | 'serverManifest'
+> & {
   /**
    * Optional overrides forwarded to `rsbuild-plugin-rsc`.
    * Environment names are managed by this plugin.

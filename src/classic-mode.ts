@@ -39,6 +39,7 @@ type CreateClassicWebRouteEntriesOptions = {
 };
 
 type CreateClassicVirtualModulesOptions = {
+  serverManifestModule?: string;
   allowedActionOrigins: string[] | undefined;
   appDirectory: string;
   assetsBuildDirectory: string;
@@ -204,6 +205,7 @@ export const createClassicWebRouteEntries = ({
 };
 
 export const createClassicVirtualModules = ({
+  serverManifestModule,
   allowedActionOrigins,
   appDirectory,
   assetsBuildDirectory,
@@ -220,6 +222,7 @@ export const createClassicVirtualModules = ({
   ssr,
 }: CreateClassicVirtualModulesOptions): Record<string, string> => {
   const serverBuildOptions = {
+    serverManifestModule,
     entryServerPath,
     assetsBuildDirectory,
     basename,
@@ -254,7 +257,9 @@ export const createClassicVirtualModules = ({
   );
 
   return {
-    'virtual/react-router/server-manifest': 'export default {};',
+    'virtual/react-router/server-manifest': serverManifestModule
+      ? 'export { assets as default } from "virtual/react-router/server-build";'
+      : 'export default {};',
     'virtual/react-router/server-build': generateServerBuild(
       routes,
       serverBuildOptions

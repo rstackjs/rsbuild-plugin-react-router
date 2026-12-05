@@ -95,6 +95,7 @@ type CreateClassicModePlanOptions = ModePlanContext & {
   routeChunkCache: RouteChunkCache;
   serverAppPath: string;
   shouldDependOnWebCompiler: boolean;
+  serverManifestModule?: string;
 };
 
 type CreateRscModePlanOptions = ModePlanContext & {
@@ -257,6 +258,7 @@ const createClassicModePlan = async ({
   rootRouteFile,
   serverAppPath,
   shouldDependOnWebCompiler,
+  serverManifestModule,
   splitRouteModules,
   ssr,
 }: CreateClassicModePlanOptions): Promise<ClassicModePlan> => {
@@ -315,6 +317,7 @@ const createClassicModePlan = async ({
     }),
     createVirtualModules: (publicPath: string) =>
       createClassicVirtualModules({
+        serverManifestModule,
         allowedActionOrigins: allowedActionOriginsForBuild,
         appDirectory,
         assetsBuildDirectory,
