@@ -1,7 +1,7 @@
 import { createStubRsbuild } from '@scripts/test-helper';
 import type { Rspack } from '@rsbuild/core';
 import { beforeEach, describe, expect, it, rstest } from '@rstest/core';
-import { pluginReactRouter } from '../src';
+import { pluginReactRouter, type PluginOptions } from '../src';
 import { registerBuildOutputTransforms } from '../src/build-output-transforms';
 import type { ReactRouterManifestForDev } from '../src/manifest';
 import { registerModifyBrowserManifestAssets } from '../src/modify-browser-manifest';
@@ -37,9 +37,12 @@ const createCompilation = (): Rspack.Compilation =>
     entrypoints: new Map(),
   }) as Rspack.Compilation;
 
-const createHarness = async (action: 'dev' | 'build' = 'build') => {
+const createHarness = async (
+  action: 'dev' | 'build' = 'build',
+  serverManifest?: PluginOptions['serverManifest']
+) => {
   const rsbuild = await createStubRsbuild({ action, rsbuildConfig: {} });
-  rsbuild.addPlugins([pluginReactRouter({ typegen: false })]);
+  rsbuild.addPlugins([pluginReactRouter({ typegen: false, serverManifest })]);
   await rsbuild.unwrapConfig();
   const transforms = rstest.mocked(registerBuildOutputTransforms).mock
     .calls[0][0];
@@ -96,6 +99,26 @@ const createHarness = async (action: 'dev' | 'build' = 'build') => {
 };
 
 describe('manifest publication lifecycle', () => {
+  it('publishes a web snapshot only after the emitter succeeds', async () => {
+    const harness = await createHarness('build', {
+      module: './load.ts',
+      async emit(assets) {
+        if (assets.version === 'failed') throw new Error('write failed');
+        assets.entry.module = '/changed.js';
+      },
+    });
+    const compilation = createCompilation();
+    harness.stage(compilation, 'failed');
+    await expect(harness.finish('web', compilation)).rejects.toThrow(
+      'write failed'
+    );
+    expect(harness.read()).toBeNull();
+
+    harness.stage(compilation, 'retry');
+    await harness.finish('web', compilation);
+    expect(harness.read()?.entry.module).toBe('/assets/entry-retry.js');
+  });
+
   it('publishes only after the matching web compilation succeeds', async () => {
     const harness = await createHarness();
     const compilation = createCompilation();

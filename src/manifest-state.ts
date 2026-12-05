@@ -1,4 +1,5 @@
 import type { RsbuildPluginAPI, Rspack } from '@rsbuild/core';
+import { PLUGIN_NAME } from './constants.js';
 import type { ReactRouterManifestSnapshot } from './manifest-snapshot.js';
 
 type ReactRouterManifestState = {
@@ -12,6 +13,7 @@ type ReactRouterManifestState = {
 export const createReactRouterManifestState = ({
   api,
   isBuild,
+  emit,
   onPublish,
 }: {
   api: Pick<
@@ -19,6 +21,10 @@ export const createReactRouterManifestState = ({
     'onBeforeEnvironmentCompile' | 'onAfterEnvironmentCompile'
   >;
   isBuild: boolean;
+  emit?: (
+    assets: ReactRouterManifestSnapshot['server'],
+    compilation: Rspack.Compilation
+  ) => void | Promise<void>;
   onPublish: (
     compilation: Rspack.Compilation,
     snapshot: ReactRouterManifestSnapshot
@@ -29,13 +35,6 @@ export const createReactRouterManifestState = ({
     Rspack.Compilation,
     ReactRouterManifestSnapshot
   >();
-  const publish = (
-    compilation: Rspack.Compilation,
-    snapshot: ReactRouterManifestSnapshot
-  ) => {
-    latest = snapshot;
-    onPublish(compilation, snapshot);
-  };
 
   if (isBuild) {
     api.onBeforeEnvironmentCompile(({ environment }) => {
@@ -46,20 +45,25 @@ export const createReactRouterManifestState = ({
       }
     });
   }
-  api.onAfterEnvironmentCompile(({ environment, stats }) => {
+  api.onAfterEnvironmentCompile(async ({ environment, stats }) => {
     if (environment.name !== 'web') {
       return;
     }
-    const snapshot =
-      stats && !stats.hasErrors() ? pending.get(stats.compilation) : undefined;
-    if (stats) {
-      pending.delete(stats.compilation);
+    const succeeded = stats && !stats.hasErrors();
+    const snapshot = succeeded ? pending.get(stats.compilation) : undefined;
+    if (stats) pending.delete(stats.compilation);
+
+    if (!snapshot || !stats) {
+      if (isBuild) latest = null;
+      if (succeeded && emit) {
+        throw new Error(`[${PLUGIN_NAME}] Missing finalized browser manifest.`);
+      }
+      return;
     }
-    if (snapshot && stats) {
-      publish(stats.compilation, snapshot);
-    } else if (isBuild) {
-      latest = null;
-    }
+    // The snapshot shares route data with the browser view and the cache stamp.
+    if (emit) await emit(structuredClone(snapshot.server), stats.compilation);
+    latest = snapshot;
+    onPublish(stats.compilation, snapshot);
   });
 
   return {

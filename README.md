@@ -147,30 +147,29 @@ import { join } from 'node:path';
 pluginReactRouter({
   serverManifest: {
     module: './load-assets.ts',
-    async emit(assets, { buildDirectory }) {
-      await writeFile(join(buildDirectory, 'assets.json'), JSON.stringify(assets));
-    },
+    emit: (assets, { buildDirectory }) =>
+      writeFile(join(buildDirectory, 'assets.json'), JSON.stringify(assets)),
   },
 });
 ```
 
-After a successful web compilation, the plugin awaits `emit` with the
-finalized `ServerAssetManifest`, including SRI when enabled. The second
-argument also exposes the web `compilation`.
+After the web compilation succeeds, `emit` receives a copy of the final
+`ServerAssetManifest`, including SRI when enabled. Its second argument
+contains `buildDirectory` and the web `compilation`. If `emit` rejects, the
+build fails and the plugin leaves the previous manifest stamp untouched.
 
-`module` is an absolute or project-relative file path. The Node compiler
-bundles that file. Its default export must satisfy `LoadServerManifest`.
-The server calls it synchronously with `{ routes, publicPath }` when the
-server build is evaluated. Read the installed data at that point. A static
-JSON import would make the browser output a compiler input again.
+`module` names a file relative to the project root or by absolute path.
+The Node compiler bundles this file. Its default export must satisfy
+`LoadServerManifest`. When the server starts, the loader receives
+`{ routes, publicPath }` and returns `ServerBuild['assets']` synchronously.
+Read the installed data then. A static JSON import would require the
+browser output at compile time. See the [SSR example](tests/server-manifest.integration.test.ts).
 
-Install both outputs together, including any server assets relocated to
-`client/`. The loader must return React Router's `ServerBuild['assets']`.
-Validate the data, route table, loader/action flags and public path before
-serving requests. Matching route metadata alone cannot prove that assets
-belong to the intended release. Keep the manifest and referenced files
-together and check their identity during installation. A failed build may
-leave files from an earlier build on disk.
+Install the manifest and both build outputs together, including any server
+assets moved to `client/`. Check the release identity during installation.
+The loader should validate the schema, public path, routes and loader/action
+flags. An older manifest can match those checks, and failed builds can leave
+old files on disk.
 
 ### React Router Config
 

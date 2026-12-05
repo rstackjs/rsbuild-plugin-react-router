@@ -827,6 +827,10 @@ export const pluginReactRouter = (
     const manifestState = createReactRouterManifestState({
       api,
       isBuild,
+      emit:
+        serverManifest &&
+        ((assets, compilation) =>
+          serverManifest.emit(assets, { buildDirectory, compilation })),
       onPublish: (compilation, snapshot) => {
         writeServerManifestStamp(snapshot);
         devBackgroundResources.setManifest(snapshot.browser);
@@ -888,21 +892,7 @@ export const pluginReactRouter = (
       if (persistedSnapshotError) throw persistedSnapshotError;
       return manifestState.read() ?? persistedSnapshot;
     };
-    if (serverManifest) {
-      api.onAfterEnvironmentCompile(({ environment, stats }) => {
-        if (environment.name !== 'web' || !stats || stats.hasErrors()) return;
-        const snapshot = manifestState.read();
-        if (!snapshot) {
-          throw new Error(
-            `[${PLUGIN_NAME}] Missing finalized browser manifest.`
-          );
-        }
-        return serverManifest.emit(snapshot.server, {
-          buildDirectory,
-          compilation: stats.compilation,
-        });
-      });
-    } else if (isBuild && modePlan.kind === 'classic') {
+    if (isBuild && modePlan.kind === 'classic' && !serverManifest) {
       registerNodeOnlyManifestValidation({
         api,
         routeByFilePath,

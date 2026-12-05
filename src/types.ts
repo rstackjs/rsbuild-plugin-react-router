@@ -1,5 +1,6 @@
 import type { RsbuildConfig, Rspack } from '@rsbuild/core';
 import type { ServerBuild } from 'react-router';
+import type { ReactRouterManifestForDev } from './manifest.js';
 
 export type Route = {
   id: string;
@@ -11,10 +12,7 @@ export type Route = {
   children?: Route[];
 };
 
-export type ServerAssetManifest = Omit<
-  import('./manifest.js').ReactRouterManifestForDev,
-  'hmr'
->;
+export type ServerAssetManifest = Omit<ReactRouterManifestForDev, 'hmr'>;
 
 export type LoadServerManifest = (
   build: Pick<ServerBuild, 'routes' | 'publicPath'>
@@ -25,7 +23,7 @@ export type PluginOptions = {
   serverManifest?: {
     /** Absolute or project-relative file that default-exports LoadServerManifest. */
     module: string;
-    /** Called after a successful browser compilation, including finalized SRI. */
+    /** Emit the finalized asset manifest, including SRI when enabled. */
     emit: (
       manifest: ServerAssetManifest,
       context: { buildDirectory: string; compilation: Rspack.Compilation }

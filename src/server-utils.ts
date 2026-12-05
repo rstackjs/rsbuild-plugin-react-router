@@ -50,7 +50,7 @@ export function generateServerBuild(
     ? `import loadAssets from ${JSON.stringify(options.serverManifestModule)};`
     : `export { default as assets } from ${JSON.stringify(manifestId)};`;
   const routeEntries = Object.entries(routes);
-  return `
+  const build = `
     import * as entryServer from ${JSON.stringify(options.entryServerPath)};
     ${routeEntries
       .map(([, route], index) => {
@@ -88,12 +88,11 @@ export function generateServerBuild(
           module: route${index}
         };`;
       })
-      .join('\n    ')}${
-      options.serverManifestModule
-        ? '\n    export const assets = loadAssets({ routes, publicPath });'
-        : ''
-    }
+      .join('\n    ')}
   `;
+  return options.serverManifestModule
+    ? `${build}export const assets = loadAssets({ routes, publicPath });`
+    : build;
 }
 
 export function resolveReactRouterServerBuild(

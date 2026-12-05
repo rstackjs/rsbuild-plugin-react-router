@@ -222,6 +222,7 @@ export const createClassicVirtualModules = ({
   ssr,
 }: CreateClassicVirtualModulesOptions): Record<string, string> => {
   const serverBuildOptions = {
+    serverManifestModule,
     entryServerPath,
     assetsBuildDirectory,
     basename,
@@ -259,10 +260,10 @@ export const createClassicVirtualModules = ({
     'virtual/react-router/server-manifest': serverManifestModule
       ? 'export { assets as default } from "virtual/react-router/server-build";'
       : 'export default {};',
-    'virtual/react-router/server-build': generateServerBuild(routes, {
-      ...serverBuildOptions,
-      serverManifestModule,
-    }),
+    'virtual/react-router/server-build': generateServerBuild(
+      routes,
+      serverBuildOptions
+    ),
     ...bundleVirtualModules,
     ...bundleManifestModules,
     'virtual/react-router/with-props': generateWithProps(),

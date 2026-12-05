@@ -5,8 +5,55 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { createLogger, createRsbuild } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
-import { expect, it } from '@rstest/core';
+import { expect, it, rstest } from '@rstest/core';
 import { pluginReactRouter, type ServerAssetManifest } from '../src/index.js';
+
+rstest.unmock('jiti');
+
+async function build(cwd: string, environment: 'web' | 'node') {
+  const rsbuild = await createRsbuild({
+    cwd,
+    environment: [environment],
+    rsbuildConfig: {
+      root: cwd,
+      customLogger: createLogger({ level: 'silent' }),
+      output: { assetPrefix: '/assets/' },
+      plugins: [
+        pluginReactRouter({
+          typegen: false,
+          serverManifest: {
+            module: '.\\load.ts',
+            emit(manifest, { buildDirectory }) {
+              return fs.promises.writeFile(
+                join(buildDirectory, 'assets.json'),
+                JSON.stringify(manifest)
+              );
+            },
+          },
+        }),
+        pluginReact(),
+      ],
+    },
+  });
+  await (await rsbuild.build()).close();
+}
+
+function render(install: string) {
+  const script = `
+    import { createRequestHandler } from 'react-router';
+    process.chdir('client');
+    const build = await import('./server/index.js');
+    const handle = createRequestHandler(build, 'production');
+    const response = await handle(new Request('http://localhost/'));
+    if (response.status !== 200) throw new Error(await response.text());
+    console.log(await response.text());
+  `;
+  return execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: install,
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+}
 
 it('installs a server built before the browser and renders the finalized assets', async () => {
   (fs.existsSync as { mockRestore?: () => void }).mockRestore?.();
@@ -14,8 +61,6 @@ it('installs a server built before the browser and renders the finalized assets'
   const server = join(root, 'node');
   const browser = join(root, 'web');
   const install = join(root, 'install');
-  const config = { subResourceIntegrity: true };
-  Object.assign(globalThis, { __reactRouterTestConfig: config });
 
   try {
     fs.cpSync('tests/fixtures/dev-runtime/app', join(server, 'app'), {
@@ -23,7 +68,7 @@ it('installs a server built before the browser and renders the finalized assets'
     });
     fs.writeFileSync(
       join(server, 'react-router.config.ts'),
-      'export default ' + JSON.stringify(config)
+      'export default { subResourceIntegrity: true }'
     );
     fs.writeFileSync(
       join(server, 'app/root.tsx'),
@@ -38,7 +83,7 @@ it('installs a server built before the browser and renders the finalized assets'
     fs.writeFileSync(join(server, 'app/site.css'), 'body { color: blue }');
     fs.appendFileSync(
       join(server, 'app/routes/index.tsx'),
-      'export function loader(){return null}'
+      'export function loader() { return null; }'
     );
     fs.cpSync(server, browser, { recursive: true });
     fs.writeFileSync(
@@ -60,34 +105,6 @@ it('installs a server built before the browser and renders the finalized assets'
     `
     );
 
-    const build = async (cwd: string, environment: string) => {
-      const rsbuild = await createRsbuild({
-        cwd,
-        environment: [environment],
-        rsbuildConfig: {
-          root: cwd,
-          customLogger: createLogger({ level: 'silent' }),
-          output: { assetPrefix: '/assets/' },
-          plugins: [
-            pluginReactRouter({
-              typegen: false,
-              serverManifest: {
-                module: '.\\load.ts',
-                async emit(manifest, { buildDirectory }) {
-                  await fs.promises.writeFile(
-                    join(buildDirectory, 'assets.json'),
-                    JSON.stringify(manifest)
-                  );
-                },
-              },
-            }),
-            pluginReact(),
-          ],
-        },
-      });
-      await (await rsbuild.build()).close();
-    };
-
     await build(server, 'node');
     expect(fs.existsSync(join(server, 'build/assets.json'))).toBe(false);
     await build(browser, 'web');
@@ -101,9 +118,9 @@ it('installs a server built before the browser and renders the finalized assets'
       join(install, 'client', url.slice('/assets/'.length));
     const window: { __reactRouterManifest?: unknown } = {};
     runInNewContext(fs.readFileSync(file(manifest.url), 'utf8'), { window });
-    const browserAssets = window.__reactRouterManifest;
     const { sri, ...assets } = manifest;
-    expect(JSON.parse(JSON.stringify(browserAssets))).toEqual(assets);
+    expect(assets.routes['routes/other'].path).toBe('other');
+    expect(window.__reactRouterManifest).toEqual(assets);
     const entry = assets.entry.module;
     const digest =
       'sha384-' +
@@ -114,30 +131,13 @@ it('installs a server built before the browser and renders the finalized assets'
     const css = assets.routes.root.css[0];
     expect(fs.existsSync(file(css))).toBe(true);
 
-    const render = () =>
-      execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `
-      import { createRequestHandler } from 'react-router';
-      process.chdir('client');
-      const build = await import('./server/index.js');
-      const response = await createRequestHandler(build, 'production')(new Request('http://localhost/'));
-      if (response.status !== 200) throw new Error(await response.text());
-      console.log(await response.text());
-    `,
-        ],
-        { cwd: install, encoding: 'utf8', stdio: 'pipe' }
-      );
-    const html = render();
+    const html = render(install);
     for (const expected of ['fixture', entry, css, assets.version, digest]) {
       expect(html).toContain(expected);
     }
     manifest.routes['routes/index'].hasLoader = false;
     fs.writeFileSync(join(install, 'assets.json'), JSON.stringify(manifest));
-    expect(render).toThrow('Incompatible manifest');
+    expect(() => render(install)).toThrow('Incompatible manifest');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
