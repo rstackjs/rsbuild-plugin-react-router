@@ -3,6 +3,7 @@ import { describe, expect, it, rstest } from '@rstest/core';
 import { resolve } from 'pathe';
 import { registerBuildOutputTransforms } from '../src/build-output-transforms';
 import { getExportNames } from '../src/export-utils';
+import { createReactRouterPerformanceProfiler } from '../src/performance';
 import { executeRouteTransformTask } from '../src/route-transform-tasks';
 
 type TransformRegistration = {
@@ -34,10 +35,12 @@ const createBaseOptions = (
   return {
     api: transforms.api as never,
     resolvedServerOutput: 'module' as const,
-    performanceProfiler: {
-      record: (_environment: string, _label: string, _resource: string, run) =>
-        run(),
-    },
+    performanceProfiler: createReactRouterPerformanceProfiler({
+      enabled: false,
+      log: rstest.fn(),
+    }),
+    outputClientPath: resolve('/project/build/client'),
+    serverManifestStampPath: resolve('package.json'),
     getLatestServerManifest: () => null,
     getLatestServerManifestByBundleId: () => undefined,
     routes: {
@@ -51,7 +54,7 @@ const createBaseOptions = (
     routeTransformRunner: rstest.fn(async task => ({
       code: `${task.kind}:${task.code}`,
     })),
-    routeByFilePath: new Map([[routePath, { id: 'page' }]]),
+    routeByFilePath: new Map([[routePath, { id: 'page', file: 'routes/page.tsx' }]]),
     routeChunkConfig: {
       splitRouteModules: true,
       appDirectory,
@@ -84,6 +87,49 @@ const createTransformArgs = (
   }) as never;
 
 describe('build output transforms', () => {
+  it.each([
+    '/project/virtual/react-router/',
+    'C:\\project\\virtual\\react-router\\',
+    'C:\\project\\virtual/react-router\\',
+  ])('transforms virtual server modules under %s', async directory => {
+    const harness = createTransformHarness();
+    const options = createBaseOptions(harness);
+    const manifest = {
+      version: 'all-routes',
+      url: '/manifest.js',
+      entry: { module: '/entry.js', imports: [], css: [] },
+      routes: {},
+    };
+    registerBuildOutputTransforms({
+      ...options,
+      getLatestServerManifest: () => manifest,
+      getLatestServerManifestByBundleId: id =>
+        id === 'admin' ? { ...manifest, version: 'admin-routes' } : undefined,
+    });
+
+    const transform = async (filename: string) => {
+      const path = directory + filename;
+      const registration = harness.transforms.find(
+        ({ descriptor }) =>
+          descriptor.test instanceof RegExp && descriptor.test.test(path)
+      );
+      expect(registration).toBeDefined();
+      const addDependency = rstest.fn();
+      const args = Object.assign(createTransformArgs(path, '?test', 'original'), {
+        environment: { name: 'node' },
+        addDependency,
+      });
+      const result = await registration!.handler(args);
+      expect(addDependency).toHaveBeenCalledWith(options.serverManifestStampPath);
+      return result;
+    };
+
+    expect(await transform('server-manifest-admin.js')).toEqual({
+      code: expect.stringContaining('admin-routes'),
+    });
+    expect(await transform('server-build-admin.js')).toEqual({ code: 'original' });
+  });
+
   it('uses one transform for explicit and queryless route modules', async () => {
     const harness = createTransformHarness();
     const options = createBaseOptions(harness);

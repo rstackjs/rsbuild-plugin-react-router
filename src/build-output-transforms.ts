@@ -196,9 +196,11 @@ export const registerBuildOutputTransforms = ({
 
   registerSsrAssetRelocation({ api, outputClientPath, performanceProfiler });
 
+  const serverModulePattern =
+    /virtual[\\/]react-router[\\/](server-manifest|server-build)(?:-([^?]+))?/;
   api.transform(
     {
-      test: /virtual\/react-router\/(server-manifest|server-build)/,
+      test: serverModulePattern,
       environments: ['node'],
     },
     async args =>
@@ -216,13 +218,11 @@ export const registerBuildOutputTransforms = ({
           }
           // The virtual server build contains the bundle's route table. A
           // partition change must invalidate it alongside the asset manifest.
-          if (args.resource.includes('virtual/react-router/server-build')) {
+          const match = args.resource.match(serverModulePattern);
+          if (match?.[1] === 'server-build') {
             return { code: args.code };
           }
-          const bundleMatch = args.resource.match(
-            /virtual\/react-router\/server-manifest(?:-([^?]+))?/
-          );
-          const bundleId = bundleMatch?.[1]?.replace(/\.js$/, '');
+          const bundleId = match?.[2]?.replace(/\.js$/, '');
           const latestServerManifest = getLatestServerManifest();
           if (isBuild && !latestServerManifest) {
             throw new Error(
