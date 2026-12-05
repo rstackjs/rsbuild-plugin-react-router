@@ -132,6 +132,46 @@ consumes), makes browser route-module entries async so their exports resolve
 through the async startup, and keeps server code splitting async-only so the
 `@module-federation/node` chunk loader can satisfy the server build's startup.
 
+#### Independent production builds
+
+By default, the server embeds the browser asset manifest. To build the
+`node` and `web` environments in either order, set `serverManifest` on both
+builds. This option supports classic SSR with one server build. Development
+ignores it. Production rejects SPA mode, prerendering, `serverBundles`, RSC
+and federation.
+
+```ts
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+pluginReactRouter({
+  serverManifest: {
+    module: './load-assets.ts',
+    async emit(assets, { buildDirectory }) {
+      await writeFile(join(buildDirectory, 'assets.json'), JSON.stringify(assets));
+    },
+  },
+});
+```
+
+After a successful web compilation, the plugin awaits `emit` with the
+finalized `ServerAssetManifest`, including SRI when enabled. The second
+argument also exposes the web `compilation`.
+
+`module` is an absolute or project-relative file path. The Node compiler
+bundles that file. Its default export must satisfy `LoadServerManifest`.
+The server calls it synchronously with `{ routes, publicPath }` when the
+server build is evaluated. Read the installed data at that point. A static
+JSON import would make the browser output a compiler input again.
+
+Install both outputs together, including any server assets relocated to
+`client/`. The loader must return React Router's `ServerBuild['assets']`.
+Validate the data, route table, loader/action flags and public path before
+serving requests. Matching route metadata alone cannot prove that assets
+belong to the intended release. Keep the manifest and referenced files
+together and check their identity during installation. A failed build may
+leave files from an earlier build on disk.
+
 ### React Router Config
 
 Put React Router framework settings in `react-router.config.*`:
